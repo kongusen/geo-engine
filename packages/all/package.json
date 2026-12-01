@@ -1,6 +1,6 @@
 {
   "name": "@geodive/all",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "geodive in one package (@geodive/all): @geodive/data + @geodive/core + @geodive/three bundled into a single self-contained ESM file. For intranet / offline delivery — one tarball, no inter-package dependencies to resolve.",
   "keywords": [
