@@ -526,7 +526,9 @@ export class GeoScene implements SceneAdapter {
   private currentPitchDeg: number;
   private readonly camCtrl: ResolvedCameraControl;
   private viewportInset: Required<ViewportInset>;
-  private insetDirty = false;
+  /** 转场中发生了尺寸 / 留白变化,转场结束后需要重新适配镜头。 */
+  private refitPending = false;
+  private plateStyleDirty = false;
   private size = { width: 1, height: 1 };
   private disposed = false;
   private frameCount = 0;
@@ -728,7 +730,7 @@ export class GeoScene implements SceneAdapter {
     const old = this.view;
     const next = this.buildView(frame);
     this.view = next;
-    this.hovered = null;
+    this.setHovered(null);
     this.selected = null;
     this.setHoveredHit(null);
     const tree = this.options.engine.tree;
@@ -781,6 +783,17 @@ export class GeoScene implements SceneAdapter {
   /** 运行时切换或更新板块呈现样式(如进入详图模式切换为 "outline")。 */
   setPlateStyle(style: PlateStyleSpec | undefined): void {
     this.plateStyleSpec = style;
+    this.applyPlateStyle();
+  }
+
+  private applyPlateStyle(): void {
+    // 地球 ↔ 平面转场中途不能重建层级(toGlobe 结束时只会释放它捕获的旧层级,新建的会残留在地球上),转场结束后再应用
+    if (this.busy) {
+      this.plateStyleDirty = true;
+      return;
+    }
+    this.plateStyleDirty = false;
+    const style = this.plateStyleSpec;
     if (this.disposed || this.mode !== "plane" || !this.view || !this.lastFrame) return;
     const nextStyle = resolvePlateStyle(style, this.lastFrame);
     const prevStyle = this.view.plateStyle;
@@ -1187,10 +1200,9 @@ export class GeoScene implements SceneAdapter {
     this.viewportInset = next;
     if (this.view) this.view.homeDistance = undefined;
     if (this.busy) {
-      this.insetDirty = true;
+      this.refitPending = true;
       return;
     }
-    this.insetDirty = false;
     if (this.mode === "plane" && this.view) this.animateCamera(this.planePose(this.view), animate);
   }
 
@@ -1417,6 +1429,15 @@ export class GeoScene implements SceneAdapter {
     if (!this.transitioning) return;
     this.transitioning = false;
     this.events.emit("transitionend", { focusId, mode: this.mode });
+    this.flushRefit();
+  }
+
+  /** 转场期间积压的尺寸 / 留白变化:转场结束后重新适配镜头。 */
+  private flushRefit(): void {
+    if (!this.refitPending || this.busy || this.transitioning) return;
+    this.refitPending = false;
+    if (this.mode === "plane" && this.view) this.animateCamera(this.planePose(this.view), true);
+    else if (this.mode === "globe" && !this.animator.has("camera")) this.applyPose(this.globePose());
   }
 
   /**
@@ -1701,6 +1722,7 @@ export class GeoScene implements SceneAdapter {
     if (this.planeTopId) globe.setRegionFade(this.planeTopId, 0);
     const topId = this.planeTopId;
     if (view) {
+      this.cancelViewAnimations(view);
       view.labelAlpha = 0;
       view.points.visible = false;
       view.overlayGroup.visible = false;
@@ -1755,10 +1777,8 @@ export class GeoScene implements SceneAdapter {
     if (!this.busy && !this.animator.has("camera") && !this.animator.has("transition:end")) {
       this.endTransition(this.lastFrame?.drill.focusId ?? null);
     }
-    if (this.insetDirty && !this.busy) {
-      this.insetDirty = false;
-      if (this.mode === "plane" && this.view) this.animateCamera(this.planePose(this.view), true);
-    }
+    if (this.plateStyleDirty && !this.busy) this.applyPlateStyle();
+    this.flushRefit();
     if (this.pendingFlyTo && !this.busy) {
       const fly = this.pendingFlyTo;
       this.pendingFlyTo = null;
@@ -2047,8 +2067,10 @@ export class GeoScene implements SceneAdapter {
     view.overlayGroup.traverse((o) => {
       if (!(o instanceof CSS2DObject) || !o.visible) return;
       const inner = o.element.firstElementChild as HTMLElement | null;
-      if (!inner) return;
+      // 图层自己隐藏的标签(如 marker 的 labelMode)保持隐藏,也不占位
+      if (!inner || inner.dataset.labelSuppressed) return;
       inner.style.visibility = "visible";
+      if (isTransparent(o.element)) return;
       const rect = inner.getBoundingClientRect();
       if (!rect.width) return;
       if (overlaps(rect)) inner.style.visibility = "hidden";
@@ -2061,6 +2083,7 @@ export class GeoScene implements SceneAdapter {
       const inner = plate.label!.element.firstElementChild as HTMLElement | null;
       if (!inner) continue;
       inner.style.visibility = "visible";
+      if (isTransparent(plate.label!.element)) continue;
       const rect = inner.getBoundingClientRect();
       if (!rect.width) continue;
       if (overlaps(rect)) inner.style.visibility = "hidden";
@@ -2261,15 +2284,7 @@ export class GeoScene implements SceneAdapter {
   /** keepId:下钻目标在旧层级中的板块,保留到最后再淡出,形成"放大进入"的连续感。 */
   private exitView(view: LevelView, goingUp: boolean, keepId: string | null): void {
     const duration = this.options.transitionMs ?? 1200;
-    this.animator.cancel(`${view.uid}:show`);
-    this.animator.cancel(`${view.uid}:base`);
-    this.animator.cancel(`${view.uid}:decor`);
-    for (const plate of view.plates.values()) {
-      this.animator.cancel(`${view.uid}:in:${plate.region.id}`);
-      this.animator.cancel(`${view.uid}:h:${plate.region.id}`);
-      this.animator.cancel(`${view.uid}:c:${plate.region.id}`);
-      plate.entering = false;
-    }
+    this.cancelViewAnimations(view);
     view.points.visible = false;
     view.overlayGroup.visible = false;
     view.extraLines.visible = false;
@@ -2292,6 +2307,19 @@ export class GeoScene implements SceneAdapter {
       },
       done: () => this.disposeView(view),
     });
+  }
+
+  /** 取消层级自己的入场 / 高度 / 变色补间(否则延迟的 :show 会在退场或回地球途中把点位、叠加图层重新显示出来)。 */
+  private cancelViewAnimations(view: LevelView): void {
+    this.animator.cancel(`${view.uid}:show`);
+    this.animator.cancel(`${view.uid}:base`);
+    this.animator.cancel(`${view.uid}:decor`);
+    for (const plate of view.plates.values()) {
+      this.animator.cancel(`${view.uid}:in:${plate.region.id}`);
+      this.animator.cancel(`${view.uid}:h:${plate.region.id}`);
+      this.animator.cancel(`${view.uid}:c:${plate.region.id}`);
+      plate.entering = false;
+    }
   }
 
   private setEntryOpacity(entry: OverlayEntry, transition: number, zoom: number): void {
@@ -2835,7 +2863,13 @@ export class GeoScene implements SceneAdapter {
     this.scene.traverse((o) => {
       if (o instanceof Line2) o.material.resolution.set(width, height);
     });
-    if (this.busy || this.animator.busy) return;
+    // 转场中的镜头目标是按旧尺寸算的:记下来,转场结束后重新适配。
+    // 只看镜头动画,不看 animator.busy:悬停变色等无关补间不应让 resize 被丢掉
+    if (this.busy || this.transitioning) {
+      this.refitPending = true;
+      return;
+    }
+    if (this.animator.has("camera")) return;
     if (this.mode === "globe") this.applyPose(this.globePose());
     else if (this.view) this.applyPose(this.planePose(this.view));
   }
@@ -2843,15 +2877,7 @@ export class GeoScene implements SceneAdapter {
   private disposeView(view: LevelView): void {
     for (const entry of view.overlays.values()) entry.instance.dispose();
     view.overlays.clear();
-    this.animator.cancel(`${view.uid}:show`);
-    this.animator.cancel(`${view.uid}:base`);
-    this.animator.cancel(`${view.uid}:decor`);
-    for (const plate of view.plates.values()) {
-      this.animator.cancel(`${view.uid}:in:${plate.region.id}`);
-      this.animator.cancel(`${view.uid}:h:${plate.region.id}`);
-      this.animator.cancel(`${view.uid}:c:${plate.region.id}`);
-      plate.entering = false;
-    }
+    this.cancelViewAnimations(view);
     view.group.removeFromParent();
     disposeObject(view.group);
   }
@@ -2859,6 +2885,12 @@ export class GeoScene implements SceneAdapter {
 
 /** @deprecated 使用 GeoScene(不传 globe 即为纯平面场景)。 */
 export const PlaneScene = GeoScene;
+
+/** 标签外层透明度(插件 setOpacity / 视距淡出 / 板块淡入淡出都写在外层)接近 0 时不参与避让占位。 */
+function isTransparent(element: HTMLElement): boolean {
+  const opacity = element.style.opacity;
+  return opacity !== "" && Number(opacity) < 0.05;
+}
 
 function wrapLng(lng: number): number {
   return ((((lng + 180) % 360) + 360) % 360) - 180;

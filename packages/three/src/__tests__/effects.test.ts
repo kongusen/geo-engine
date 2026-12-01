@@ -242,6 +242,58 @@ describe("markerLayer", () => {
     inst.dispose();
   });
 
+  it("labelMode 隐藏的标签带 labelSuppressed 标记,避让/背面剔除不会把它重新显示", () => {
+    type FakeInner = { style: Record<string, string>; dataset: Record<string, string> };
+    const inners = new Map<string, FakeInner>();
+    const ctx: OverlayContext = {
+      ...base,
+      group: new THREE.Group(),
+      mode: "plane",
+      scale: 100,
+      position: ([x, y], h = 0) => new THREE.Vector3(x, y, h),
+      up: () => new THREE.Vector3(0, 0, 1),
+      label: (text) => {
+        const inner: FakeInner = { style: {}, dataset: {} };
+        inners.set(text, inner);
+        const obj = new THREE.Object3D() as THREE.Object3D & { element: unknown };
+        obj.element = { style: {}, firstElementChild: inner, remove() {} };
+        return obj as never;
+      },
+    };
+    const inst = markerLayer.create(ctx, {
+      id: "mk-l",
+      type: "marker",
+      data: {
+        labelMode: "active",
+        markers: [
+          { id: "a", position: [0, 0], label: "A", active: true },
+          { id: "b", position: [1, 0], label: "B" },
+        ],
+      },
+    });
+    expect(inners.get("A")!.style.visibility).toBe("visible");
+    expect(inners.get("A")!.dataset.labelSuppressed).toBeUndefined();
+    expect(inners.get("B")!.style.visibility).toBe("hidden");
+    expect(inners.get("B")!.dataset.labelSuppressed).toBe("true");
+
+    // 切成 active 后标记解除
+    inst.update?.({
+      id: "mk-l",
+      type: "marker",
+      data: {
+        labelMode: "active",
+        markers: [
+          { id: "a", position: [0, 0], label: "A" },
+          { id: "b", position: [1, 0], label: "B", active: true },
+        ],
+      },
+    });
+    expect(inners.get("A")!.dataset.labelSuppressed).toBe("true");
+    expect(inners.get("B")!.style.visibility).toBe("visible");
+    expect(inners.get("B")!.dataset.labelSuppressed).toBeUndefined();
+    inst.dispose();
+  });
+
   it("地球模式自动隐藏背面半球标记", () => {
     const R = 100;
     const group = new THREE.Group();

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { markerLabelVisible, type LayerSpec, type MarkerDatum, type MarkerLayerData, type MarkerShape } from "@geodive/core";
-import { defineOverlay, disposeTree } from "../overlay";
+import { defineOverlay, disposeTree, setLabelShown } from "../overlay";
 
 export type { MarkerDatum, MarkerLayerData, MarkerShape };
 
@@ -212,8 +212,7 @@ export const markerLayer = defineOverlay<MarkerLayerData>({
       });
       label.position.set(0, isPin ? 1.05 : 0.65, 0);
       label.element.style.opacity = String(opacity);
-      const inner = label.element.firstElementChild as HTMLElement | null;
-      if (inner) inner.style.visibility = markerLabelVisible(data, !!marker.active, hoveredId === marker.id) ? "visible" : "hidden";
+      setLabelShown(label, markerLabelVisible(data, !!marker.active, hoveredId === marker.id));
       return label;
     };
 
@@ -332,10 +331,8 @@ export const markerLayer = defineOverlay<MarkerLayerData>({
             existing.labelText = marker.label;
           } else {
             const inner = existing.label.element.firstElementChild as HTMLElement | null;
-            if (inner) {
-              inner.style.color = marker.color ?? data.color ?? ctx.theme.label;
-              inner.style.visibility = markerLabelVisible(data, existing.isActive, hoveredId === marker.id) ? "visible" : "hidden";
-            }
+            if (inner) inner.style.color = marker.color ?? data.color ?? ctx.theme.label;
+            setLabelShown(existing.label, markerLabelVisible(data, existing.isActive, hoveredId === marker.id));
           }
         } else if (existing.label) {
           existing.sprite.remove(existing.label);
@@ -378,9 +375,7 @@ export const markerLayer = defineOverlay<MarkerLayerData>({
         hoveredId = (hit?.item as MarkerDatum | undefined)?.id ?? null;
         for (const entry of entries) {
           if (entry.label) {
-            const show = markerLabelVisible(data, entry.isActive, entry.marker.id === hoveredId);
-            const inner = entry.label.element.firstElementChild as HTMLElement | null;
-            if (inner) inner.style.visibility = show ? "visible" : "hidden";
+            setLabelShown(entry.label, markerLabelVisible(data, entry.isActive, entry.marker.id === hoveredId));
           }
         }
         syncScales();

@@ -264,12 +264,14 @@ new GeoScene({ container, engine, overlays: [myLayer] });   // 或 scene.registe
 ```bash
 pnpm playground          # http://localhost:5199 离线演示;/lazy.html 按需加载演示(?tk=<天地图 key>,?region=<id>)
 pnpm visual-check        # 画面回归,约 1 分钟
+pnpm transition-check    # 转场竞态回归,约 30 秒
 pnpm soak --minutes 600  # 长时间运行巡检,上线前在大屏主机上跑一晚
 ```
 
 - **visual-check**：依次跑"地球下钻到县""乡镇往返""县回到地球""模拟上下文丢失后重建并再次下钻"这几个场景。检查分两层：截图检查，排除纯色、过曝、空画面；帧缓冲逐帧采样，抓单帧闪黑。不通过时退出码为 1，截图对照页写到 `--out` 指定的目录。
+- **transition-check**：在转场途中再操作，检查场景内部状态：下钻后立即回地球时平面点位 / 叠加图层不能重新出现；回地球途中切板块样式不能残留平面层级；下钻途中切样式要生效；悬停补间或层级转场中 resize 后镜头要重新适配。不通过时退出码为 1。
 - **soak**：用快速自动巡游反复下钻和上卷，每轮回到地球时采样资源占用，判断几何体、纹理、标签 DOM 数和 JS 堆是否持续增长。`--lose-every N` 表示每 N 轮模拟一次上下文丢失。结果写成 CSV。
-- **浏览器**：两个脚本都优先使用本机 Chrome，走真实的 GPU 路径。没有本机 Chrome 时，先运行 `pnpm exec playwright install chromium`。
+- **浏览器**：这几个脚本都优先使用本机 Chrome，走真实的 GPU 路径。没有本机 Chrome 时，先运行 `pnpm exec playwright install chromium`。
 
 ## 许可
 

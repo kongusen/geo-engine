@@ -442,7 +442,8 @@ export class GlobeLayer {
     const world = new THREE.Vector3();
     const hideBackside = (object: THREE.Object3D) => {
       const el = (object as CSS2DObject).element?.firstElementChild as HTMLElement | null;
-      if (!el) return;
+      // 图层自己隐藏的标签(如 marker 的 labelMode)不在这里重新显示
+      if (!el || el.dataset.labelSuppressed) return;
       object.getWorldPosition(world);
       const normal = world.clone().sub(center).normalize();
       const toCamera = camera.position.clone().sub(world).normalize();

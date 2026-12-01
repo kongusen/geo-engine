@@ -108,6 +108,18 @@ export function makeLabel(theme: SceneTheme, text: string, style: Partial<CSSSty
   return new CSS2DObject(outer);
 }
 
+/**
+ * 由图层自身决定标签显隐(如 marker 的 labelMode)。
+ * 被图层隐藏的标签会打上 data-label-suppressed,场景的标签避让不会把它重新设为可见,也不参与占位。
+ */
+export function setLabelShown(label: CSS2DObject, shown: boolean): void {
+  const inner = label.element.firstElementChild as HTMLElement | null;
+  if (!inner) return;
+  inner.style.visibility = shown ? "visible" : "hidden";
+  if (shown) delete inner.dataset.labelSuppressed;
+  else inner.dataset.labelSuppressed = "true";
+}
+
 /** 让对象的局部 +Z 轴对齐到 up 方向。 */
 export function alignToUp(object: THREE.Object3D, up: THREE.Vector3): void {
   object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), up.clone().normalize());

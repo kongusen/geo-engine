@@ -31,6 +31,7 @@
     "playground:build": "esbuild playground/main.ts playground/lazy.ts --bundle --format=iife --outdir=playground/dist",
     "visual-check": "node scripts/visual-check.mjs",
     "soak": "node scripts/soak.mjs",
+    "transition-check": "node scripts/transition-check.mjs",
     "prepack": "pnpm build"
   },
   "dependencies": {

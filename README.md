@@ -256,6 +256,7 @@ pnpm test            # 各包的单元测试(含单文件包的构建校验)
 pnpm typecheck
 pnpm playground      # http://localhost:5199(离线演示)、/lazy.html(按需加载演示,?tk=<天地图 key>)
 pnpm visual-check    # 画面回归:关键转场逐帧检查黑屏 / 白屏 / 空画面,约 1 分钟
+pnpm transition-check  # 转场竞态回归:转场途中回地球 / 切样式 / resize,约 30 秒
 pnpm soak --minutes 600 --lose-every 20   # 长时间运行巡检(资源是否持续增长)
 ```
 
@@ -273,7 +274,7 @@ git tag v0.2.0 && git push origin main v0.2.0
 ```
 
 - 所有包（含单文件合集 `@geodive/all`）始终保持同一版本号，`pnpm version:set` 会一起改。tag 与包版本对不上时发布会直接失败。
-- 发布前在 CI 里跑类型检查、单元测试和构建。改了场景或着色器的，打 tag 前先在本地跑 `pnpm visual-check`。
+- 发布前在 CI 里跑类型检查、单元测试和构建。改了场景或着色器的，打 tag 前先在本地跑 `pnpm visual-check` 和 `pnpm transition-check`。
 - 预发布版本（如 `v0.2.0-beta.1`）发布到 npm 的 `next` dist-tag，正式版发布到 `latest`。
 - 已经发布过的版本会跳过，所以对同一 tag 重跑工作流是安全的。npm 上的版本发布后不能覆盖，内容有改动就升版本号。
 - 发布使用 npm trusted publishing（GitHub OIDC），仓库里不保存任何 npm token。首次发布前的一次性配置见 [RELEASING.md](RELEASING.md)。
