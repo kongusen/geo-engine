@@ -61,7 +61,7 @@ await engine.start();
 | `decor` | true | 底部装饰网格（铺满视野、随距离淡出，任何容器宽高比都不露边）与扫描环 |
 | `maxPixelRatio` | 2 | 设备像素比上限，4K 大屏可以调低以保证帧率 |
 | `overlays` | — | 额外的叠加图层插件；与内置插件 `type` 相同时会覆盖内置的 |
-| `overlayZoomFade` | `[0.45, 0.2]` | 镜头远近于层级默认视距的一定比例时，叠加效果淡出，避免飞线等效果在下钻途中被放大成满屏光斑；`false` 关闭 |
+| `overlayZoomFade` | `[0.45, 0.2]` | 镜头远近于层级默认视距的一定比例时，叠加效果淡出，避免飞线等效果在下钻途中被放大成满屏光斑；`false` 关闭。不影响 marker（固定像素尺寸）与 basemap |
 | `drillUpOn` | `{ emptyClick: false, doubleClick: true, contextMenu: true }` | 细粒度控制空白/手势上卷；传 `false` 可彻底禁用空白单击、双击和右键上卷 |
 | `attribution` | — | 角标里的固定文字，会和 `frame.attributions`（数据源与底图的版权）合并显示在右下角 |
 | `onContextLost` / `onContextRestored` | — | WebGL 上下文丢失 / 恢复（直接用 `GeoScene` 时需要宿主自行处理；用 `SceneHost` 时它会负责） |
@@ -216,7 +216,7 @@ import { defineOverlay, disposeTree } from "@geodive/three";
 const myLayer = defineOverlay<{ items: Array<{ position: [number, number] }> }>({
   type: "my-effect",          // 与 LayerSpec.type 对应
   modes: ["plane", "globe"],
-  zoomFade: true,             // 是否参与 overlayZoomFade;背景类图层(如底图)设为 false
+  zoomFade: true,             // 是否参与 overlayZoomFade;背景类图层(如底图)与固定像素尺寸的图层(如 marker)设为 false
   create(ctx, spec) {
     const group = new THREE.Group();
     ctx.group.add(group);

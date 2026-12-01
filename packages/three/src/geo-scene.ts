@@ -267,6 +267,7 @@ export interface GeoSceneOptions {
   /**
    * 叠加效果按镜头远近淡出:效果按所在层级的尺寸绘制,镜头比该层级默认视距近很多时(如地球上的飞线在下钻途中)
    * 会被放大成满屏光斑。[完全显示, 完全隐藏] 为 "当前视距 / 默认视距" 的阈值,默认 [0.45, 0.2];false 关闭。
+   * 不影响 marker、basemap(插件声明 zoomFade: false)。
    */
   overlayZoomFade?: [number, number] | false;
   /** 板块呈现样式(默认 "auto":无底图时实心统计,激活 basemap 时自动切为镂空轮廓或半透明)。 */

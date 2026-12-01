@@ -193,6 +193,9 @@ interface MarkerEntry {
 export const markerLayer = defineOverlay<MarkerLayerData>({
   type: "marker",
   modes: ["plane", "globe"],
+  // 点位按固定屏幕像素绘制，拉近镜头不会被放大成满屏光斑，无需视距淡出；
+  // 淡出后看似可点而实际被弱化，反而误导交互。
+  zoomFade: false,
   create(ctx, spec) {
     let data = spec.data ?? { markers: [] };
     const group = new THREE.Group();
@@ -275,7 +278,8 @@ export const markerLayer = defineOverlay<MarkerLayerData>({
         const dist = Math.max(1e-4, camera.position.distanceTo(worldPos));
         const worldPerPx = (2 * dist * tanHalfFov) / Math.max(1, height);
         const mul = hoveredId === entry.marker.id ? 1.22 : entry.isActive ? 1.15 : 1;
-        const worldSize = Math.max(ctx.scale * 0.004, entry.sizePx * mul * worldPerPx);
+        // 纯像素尺寸：不设世界单位下限，否则深度拉近时点位会在屏幕上变大（dist 已有 1e-4 下限，worldPerPx 不会为 0）
+        const worldSize = entry.sizePx * mul * worldPerPx;
         entry.sprite.scale.set(worldSize, worldSize, 1);
       }
     };

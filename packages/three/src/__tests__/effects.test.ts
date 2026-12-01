@@ -199,6 +199,47 @@ describe("markerLayer", () => {
     clipped.dispose();
   });
 
+  it("不参与视距淡出(zoomFade: false),cluster 仍参与", () => {
+    expect(markerLayer.zoomFade).toBe(false);
+    expect(clusterLayer.zoomFade).not.toBe(false);
+  });
+
+  it("深度拉近时屏幕尺寸保持 sizePx(无世界单位下限)", () => {
+    const group = new THREE.Group();
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.0001, 1000);
+    const height = 1000;
+    const ctx: OverlayContext = {
+      ...base,
+      group,
+      mode: "plane",
+      scale: 100,
+      unitHeight: 2,
+      position: ([x, y], h = 0) => new THREE.Vector3(x, y, h),
+      up: () => new THREE.Vector3(0, 0, 1),
+      camera: () => camera,
+      resolution: () => ({ width: 1000, height }),
+      label: () => new THREE.Object3D() as never,
+    };
+    const inst = markerLayer.create(ctx, {
+      id: "mk",
+      type: "marker",
+      data: { markers: [{ id: "m1", position: [0, 0], shape: "circle", sizePx: 24 }] },
+    });
+    const sprite = (group.children[0] as THREE.Group).children[0] as THREE.Sprite;
+    const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
+    // 默认视距 100 → 0.15× → 0.04× → 更近;scale 100 时旧下限 0.4 世界单位在 0.04× 处已超过 24px
+    for (const dist of [100, 15, 4, 2.5]) {
+      camera.position.set(0, 0, dist);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld();
+      inst.tick?.(0, 0.016);
+      const d = camera.position.distanceTo(sprite.getWorldPosition(new THREE.Vector3()));
+      const px = (sprite.scale.x / (2 * d * tanHalf)) * height;
+      expect(Math.abs(px - 24)).toBeLessThanOrEqual(1);
+    }
+    inst.dispose();
+  });
+
   it("update() 增量复用现有 Sprite,仅增删改变化条目", () => {
     const group = new THREE.Group();
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 1000);

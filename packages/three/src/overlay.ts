@@ -71,7 +71,7 @@ export interface OverlayInstance {
 export interface OverlayPlugin<TData = unknown> {
   type: string;
   modes: OverlayMode[];
-  /** 镜头拉近时是否随 overlayZoomFade 淡出(缺省 true);底图等背景类图层应设为 false。 */
+  /** 镜头拉近时是否随 overlayZoomFade 淡出。缺省 true；底图（basemap）与固定像素尺寸的点位（marker）为 false。 */
   zoomFade?: boolean;
   create(ctx: OverlayContext, spec: LayerSpec<TData>): OverlayInstance;
 }
